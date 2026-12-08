@@ -249,6 +249,14 @@ pub trait MakeWriter {
     fn make_writer(&mut self) -> Self::Writer<'_>;
 }
 
+impl MakeWriter for Vec<u8> {
+    type Writer<'w> = &'w mut Self;
+
+    fn make_writer(&mut self) -> Self::Writer<'_> {
+        self
+    }
+}
+
 impl MakeWriter for ColorableTerminal {
     type Writer<'w> = ColorableTerminalLocked;
 
