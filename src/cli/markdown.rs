@@ -275,7 +275,7 @@ impl Attr {
     }
 }
 
-pub(crate) fn md(t: &mut ColorableTerminal, content: &str) {
+pub(crate) fn md(t: &mut impl MakeWriter, content: &str) {
     let mut f = LineFormatter::new(t, 0, 79);
     let parser = pulldown_cmark::Parser::new(content);
     for event in parser {
