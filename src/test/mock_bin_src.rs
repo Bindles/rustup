@@ -101,6 +101,13 @@ fn main() {
             let mut out = io::stderr();
             writeln!(out, "{}", std::env::current_exe().unwrap().display()).unwrap();
         }
+        Some("--exit-with") => {
+            let code = args
+                .next()
+                .and_then(|code| code.to_str().and_then(|code| code.parse().ok()))
+                .expect("--exit-with requires an exit code");
+            std::process::exit(code);
+        }
         arg => panic!("bad mock proxy commandline: {:?}", arg),
     }
 }

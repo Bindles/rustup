@@ -1,19 +1,22 @@
-use std::{path::PathBuf, process::ExitStatus, str::FromStr};
+use std::{path::PathBuf, str::FromStr};
 
 use crate::{
-    cli::{job, self_update},
+    cli::{common, job, self_update},
     command::run_command_for_dir,
     config::{ActiveSource, Cfg},
     process::Process,
     toolchain::{Override, PartialToolchainNameOrPath},
+    utils::ExitCode,
 };
 
+/// Exit code used when the tool a proxy wraps cannot be started.
+///
+/// This is the shell convention for "command not found", so callers can tell
+/// it apart from an error reported by the tool itself (see #2708).
+const TOOL_NOT_FOUND_EXIT_CODE: i32 = 127;
+
 #[tracing::instrument(level = "trace", skip(process))]
-pub async fn main(
-    arg0: &str,
-    current_dir: PathBuf,
-    process: &Process,
-) -> anyhow::Result<ExitStatus> {
+pub async fn main(arg0: &str, current_dir: PathBuf, process: &Process) -> anyhow::Result<ExitCode> {
     self_update::cleanup_self_updater(process, &process.cargo_home()?.join("bin"))?;
 
     let _setup = job::setup();
@@ -46,7 +49,13 @@ pub async fn main(
         })
         .await?;
 
-    let mut cmd = toolchain.command(arg0)?;
+    let mut cmd = match toolchain.command(arg0) {
+        Ok(cmd) => cmd,
+        Err(e) => {
+            common::report_error(&e, process);
+            return Ok(ExitCode(TOOL_NOT_FOUND_EXIT_CODE));
+        }
+    };
     cmd.env("RUSTUP_TOOLCHAIN_SOURCE", source.to_string());
-    run_command_for_dir(cmd, arg0, &cmd_args)
+    run_command_for_dir(cmd, arg0, &cmd_args).map(ExitCode::from)
 }

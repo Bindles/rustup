@@ -711,7 +711,7 @@ async fn run_rls_when_not_available_in_toolchain() {
 error: the 'rls' component which provides the command 'rls[EXE]' is not available for the 'nightly-[HOST_TUPLE]' toolchain
 
 "#]])
-        .is_err();
+        .has_code(127);
 
     cx.config.set_current_dist_date("2015-01-02");
     cx.config.expect(["rustup", "update"]).await.is_ok();
@@ -738,7 +738,7 @@ error: 'rls[EXE]' is not installed for the toolchain 'stable-[HOST_TUPLE]'.
 help: run `rustup component add rls` to install it
 
 "#]])
-        .is_err();
+        .has_code(127);
 }
 
 #[tokio::test]
@@ -760,7 +760,7 @@ error: 'rls[EXE]' is not installed for the toolchain 'nightly-[HOST_TUPLE]'.
 help: run `rustup component add --toolchain nightly-[HOST_TUPLE] rls` to install it
 
 "#]])
-        .is_err();
+        .has_code(127);
 }
 
 #[tokio::test]
@@ -778,7 +778,7 @@ async fn run_rust_lldb_when_not_in_toolchain() {
 error: the 'rust-lldb[EXE]' binary, normally provided by the 'rustc' component, is not applicable to the 'nightly-[HOST_TUPLE]' toolchain
 
 "#]])
-        .is_err();
+        .has_code(127);
 }
 
 #[tokio::test]

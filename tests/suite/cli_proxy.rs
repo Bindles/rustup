@@ -124,13 +124,31 @@ async fn proxies_report_missing_tools_without_recursing() {
             ],
         )
         .await
-        .is_err()
+        .has_code(127)
         .with_stdout("")
         .with_stderr(snapbox::str![[r#"
 [..] DEBUG rustup::config: read metadata version: 12
 [..] ERROR rustup::cli::common: 'rustfmt[EXE]' is not installed for the custom toolchain 'custom-1'
 ...
 "#]]);
+}
+
+/// A tool that runs keeps its own exit code; `127` is only for a missing tool.
+#[tokio::test]
+async fn proxies_forward_tool_exit_code() {
+    let cx = setup_with_default_custom_1().await;
+    let proxy = cx
+        .config
+        .cargodir
+        .join("bin")
+        .join(format!("rustfmt{EXE_SUFFIX}"));
+
+    cx.config
+        .expect([proxy.to_str().unwrap(), "--exit-with", "42"])
+        .await
+        .has_code(42)
+        .with_stdout("")
+        .with_stderr("");
 }
 
 /// Initializes `rustup` with the default toolchain set to a custom toolchain named `custom-1`.
