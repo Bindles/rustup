@@ -1,8 +1,9 @@
 // Write Markdown to the terminal
 use std::io::Write;
 
-use anstyle::{AnsiColor, Reset, Style};
-use pulldown_cmark::{Event, Tag, TagEnd};
+use anstyle::Style;
+use clap_cargo::style::{ERROR, HEADER, LITERAL};
+use pulldown_cmark::{Event, HeadingLevel, Tag, TagEnd};
 
 use crate::process::{ColorableTerminal, ColorableTerminalLocked};
 
@@ -95,8 +96,7 @@ impl<'a, W: MakeWriter> LineWrapper<'a, W> {
 struct LineFormatter<'a, W> {
     is_code_block: bool,
     wrapper: LineWrapper<'a, W>,
-    attrs: Vec<Attr>,
-    style: Style,
+    styles: Vec<Style>,
 }
 
 impl<'a, W: MakeWriter> LineFormatter<'a, W> {
@@ -104,22 +104,17 @@ impl<'a, W: MakeWriter> LineFormatter<'a, W> {
         LineFormatter {
             is_code_block: false,
             wrapper: LineWrapper::new(w, indent, margin),
-            attrs: Vec::new(),
-            style: Style::new(),
+            styles: Vec::new(),
         }
     }
-    fn push_attr(&mut self, attr: Attr) {
-        self.attrs.push(attr);
-        attr.apply_to(&mut self.style);
-        let _ = write!(self.wrapper.w.make_writer(), "{Reset}{}", self.style);
+    fn push_style(&mut self, style: Style) {
+        self.styles.push(style);
+        let _ = write!(self.wrapper.w.make_writer(), "{style}");
     }
-    fn pop_attr(&mut self) {
-        self.attrs.pop();
-        self.style = Style::new();
-        for attr in &self.attrs {
-            attr.apply_to(&mut self.style);
+    fn pop_style(&mut self) {
+        if let Some(style) = self.styles.pop() {
+            let _ = write!(self.wrapper.w.make_writer(), "{style:#}");
         }
-        let _ = write!(self.wrapper.w.make_writer(), "{Reset}{}", self.style);
     }
 
     fn start_tag(&mut self, tag: Tag<'a>) {
@@ -127,8 +122,12 @@ impl<'a, W: MakeWriter> LineFormatter<'a, W> {
             Tag::Paragraph => {
                 self.wrapper.write_line();
             }
-            Tag::Heading { .. } => {
-                self.push_attr(Attr::Bold);
+            Tag::Heading { level, .. } => {
+                self.push_style(if level == HeadingLevel::H1 {
+                    HEADER
+                } else {
+                    SUBHEADER
+                });
                 self.wrapper.write_line();
             }
             Tag::MetadataBlock(_) => {}
@@ -146,6 +145,7 @@ impl<'a, W: MakeWriter> LineFormatter<'a, W> {
                 self.wrapper.write_line();
                 self.wrapper.indent += 2;
                 self.is_code_block = true;
+                self.push_style(LITERAL);
             }
             Tag::List(_) => {
                 self.wrapper.write_line();
@@ -154,9 +154,7 @@ impl<'a, W: MakeWriter> LineFormatter<'a, W> {
             Tag::Item => {
                 self.wrapper.write_line();
             }
-            Tag::Emphasis => {
-                self.push_attr(Attr::ForegroundColor(AnsiColor::Red));
-            }
+            Tag::Emphasis => self.push_style(ERROR),
             Tag::Strong => {}
             Tag::Strikethrough => {}
             Tag::Link { .. } => {}
@@ -174,7 +172,7 @@ impl<'a, W: MakeWriter> LineFormatter<'a, W> {
             }
             TagEnd::Heading { .. } => {
                 self.wrapper.write_line();
-                self.pop_attr();
+                self.pop_style();
             }
             TagEnd::Table => {}
             TagEnd::TableHead => {}
@@ -187,6 +185,7 @@ impl<'a, W: MakeWriter> LineFormatter<'a, W> {
             }
             TagEnd::DefinitionListTitle | TagEnd::DefinitionListDefinition => {}
             TagEnd::CodeBlock | TagEnd::HtmlBlock => {
+                self.pop_style();
                 self.is_code_block = false;
                 self.wrapper.indent -= 2;
             }
@@ -195,9 +194,7 @@ impl<'a, W: MakeWriter> LineFormatter<'a, W> {
                 self.wrapper.write_line();
             }
             TagEnd::Item => {}
-            TagEnd::Emphasis => {
-                self.pop_attr();
-            }
+            TagEnd::Emphasis => self.pop_style(),
             TagEnd::Strong => {}
             TagEnd::Strikethrough => {}
             TagEnd::Link => {}
@@ -222,9 +219,9 @@ impl<'a, W: MakeWriter> LineFormatter<'a, W> {
                 }
             }
             Code(code) => {
-                self.push_attr(Attr::Bold);
+                self.push_style(LITERAL);
                 self.wrapper.write_word(&code);
-                self.pop_attr();
+                self.pop_style();
             }
             Html(_html) => {}
             SoftBreak => {
@@ -260,21 +257,6 @@ impl MakeWriter for ColorableTerminal {
     }
 }
 
-#[derive(Copy, Clone, Debug)]
-pub enum Attr {
-    Bold,
-    ForegroundColor(AnsiColor),
-}
-
-impl Attr {
-    fn apply_to(&self, style: &mut Style) {
-        match self {
-            Self::Bold => *style = style.bold(),
-            Self::ForegroundColor(color) => *style = style.fg_color(Some((*color).into())),
-        }
-    }
-}
-
 pub(crate) fn md(t: &mut impl MakeWriter, content: &str) {
     let mut f = LineFormatter::new(t, 0, 79);
     let parser = pulldown_cmark::Parser::new(content);
@@ -282,3 +264,5 @@ pub(crate) fn md(t: &mut impl MakeWriter, content: &str) {
         f.process_event(event);
     }
 }
+
+const SUBHEADER: Style = Style::new().bold();
